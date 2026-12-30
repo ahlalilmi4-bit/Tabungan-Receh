@@ -1,0 +1,26 @@
+name: Rilis Tabungan Receh
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [TabunganReceh.zip, .github/workflows/rilis-receh.yml]
+permissions:
+  contents: write
+jobs:
+  rilis:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: unzip -o TabunganReceh.zip
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10.2'
+      - run: gradle -p TabunganReceh assembleRelease
+      - run: cp TabunganReceh/app/build/outputs/apk/release/app-release.apk TabunganReceh.apk
+      - run: gh release create "receh-v1.0.${{ github.run_number }}" TabunganReceh.apk --title "Tabungan Receh 1.0.${{ github.run_number }}" --notes "Dibuat oleh Lucyyitou_ - Copyright 2027"
+        env:
+          GH_TOKEN: ${{ github.token }}
