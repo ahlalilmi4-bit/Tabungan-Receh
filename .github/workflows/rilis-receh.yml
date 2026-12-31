@@ -19,7 +19,15 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.10.2'
+      - name: Siapkan kunci dari Secrets
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then echo "Secret KEYSTORE_BASE64 belum diisi"; exit 1; fi
+          echo "$KEYSTORE_BASE64" | tr -d '[:space:]' | base64 -d > TabunganReceh/app/receh.p12
       - run: gradle -p TabunganReceh assembleRelease
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
       - run: cp TabunganReceh/app/build/outputs/apk/release/app-release.apk TabunganReceh.apk
       - run: gh release create "receh-v1.0.${{ github.run_number }}" TabunganReceh.apk --title "Tabungan Receh 1.0.${{ github.run_number }}" --notes "Dibuat oleh Lucyyitou_ - Copyright 2027"
         env:
