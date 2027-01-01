@@ -33,6 +33,11 @@ jobs:
             echo "::error::Sandi dan kunci tidak sepasang. Isi ulang kedua secret."; exit 1
           fi
           echo "KEYSTORE_PASSWORD=$PW" >> "$GITHUB_ENV"
+      - name: Tampilkan SHA-1 (untuk login Google)
+        run: |
+          SHA=$(keytool -list -v -keystore TabunganReceh/app/receh.p12 -storetype PKCS12 -storepass "$KEYSTORE_PASSWORD" -alias receh | grep 'SHA1:')
+          echo "$SHA"
+          echo "$SHA" >> "$GITHUB_STEP_SUMMARY"
       - name: Periksa Firebase
         env:
           KUNCI: ${{ vars.FIREBASE_API_KEY || secrets.FIREBASE_API_KEY }}
@@ -44,10 +49,18 @@ jobs:
           case "$A" in https://*) ;; *) echo "::error::FIREBASE_DB_URL kosong atau tidak diawali https://"; exit 1;; esac
           echo "FIREBASE_API_KEY=$K" >> "$GITHUB_ENV"
           echo "FIREBASE_DB_URL=$A" >> "$GITHUB_ENV"
+      - name: Periksa login Google
+        env:
+          ID: ${{ vars.GOOGLE_WEB_CLIENT_ID || secrets.GOOGLE_WEB_CLIENT_ID }}
+        run: |
+          I=$(printf '%s' "$ID" | tr -d '[:space:]"')
+          if [ -z "$I" ]; then echo "::warning::GOOGLE_WEB_CLIENT_ID kosong, tombol Google disembunyikan"; fi
+          echo "GOOGLE_WEB_CLIENT_ID=$I" >> "$GITHUB_ENV"
       - run: gradle -p TabunganReceh assembleRelease
         env:
           FIREBASE_API_KEY: ${{ env.FIREBASE_API_KEY }}
           FIREBASE_DB_URL: ${{ env.FIREBASE_DB_URL }}
+          GOOGLE_WEB_CLIENT_ID: ${{ env.GOOGLE_WEB_CLIENT_ID }}
       - run: cp TabunganReceh/app/build/outputs/apk/release/app-release.apk TabunganReceh.apk
       - run: gh release create "receh-v1.0.${{ github.run_number }}" TabunganReceh.apk --title "Tabungan Receh 1.0.${{ github.run_number }}" --notes "Dibuat oleh Lucyyitou_ - Copyright 2027"
         env:
