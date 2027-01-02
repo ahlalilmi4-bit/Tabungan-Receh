@@ -1,0 +1,54 @@
+name: Rilis Receh Bank
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [RecehBank.zip, .github/workflows/rilis-bank.yml]
+permissions:
+  contents: write
+jobs:
+  rilis:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: unzip -o RecehBank.zip -d RecehBank
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10.2'
+      - name: Siapkan dan periksa kunci
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          SANDI_MENTAH: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: |
+          PW=$(printf '%s' "$SANDI_MENTAH" | tr -d '[:space:]"')
+          echo "::add-mask::$PW"
+          if [ -z "$KEYSTORE_BASE64" ]; then echo "::error::Secret KEYSTORE_BASE64 kosong"; exit 1; fi
+          if [ ${#PW} -ne 32 ]; then echo "::error::KEYSTORE_PASSWORD berisi ${#PW} karakter, seharusnya 32"; exit 1; fi
+          printf '%s' "$KEYSTORE_BASE64" | tr -d '[:space:]' | base64 -d > RecehBank/app/receh.p12
+          if ! openssl pkcs12 -in RecehBank/app/receh.p12 -passin "pass:$PW" -nokeys > /dev/null; then
+            echo "::error::Sandi dan kunci tidak sepasang. Isi ulang kedua secret."; exit 1
+          fi
+          echo "KEYSTORE_PASSWORD=$PW" >> "$GITHUB_ENV"
+      - name: Periksa Firebase
+        env:
+          KUNCI: ${{ vars.FIREBASE_API_KEY || secrets.FIREBASE_API_KEY }}
+          ALAMAT: ${{ vars.FIREBASE_DB_URL || secrets.FIREBASE_DB_URL }}
+        run: |
+          K=$(printf '%s' "$KUNCI" | tr -d '[:space:]"')
+          A=$(printf '%s' "$ALAMAT" | tr -d '[:space:]"')
+          if [ -z "$K" ]; then echo "::error::FIREBASE_API_KEY kosong"; exit 1; fi
+          case "$A" in https://*) ;; *) echo "::error::FIREBASE_DB_URL kosong atau tidak diawali https://"; exit 1;; esac
+          echo "FIREBASE_API_KEY=$K" >> "$GITHUB_ENV"
+          echo "FIREBASE_DB_URL=$A" >> "$GITHUB_ENV"
+      - run: gradle -p RecehBank assembleRelease
+        env:
+          FIREBASE_API_KEY: ${{ env.FIREBASE_API_KEY }}
+          FIREBASE_DB_URL: ${{ env.FIREBASE_DB_URL }}
+      - run: cp RecehBank/app/build/outputs/apk/release/app-release.apk RecehBank.apk
+      - run: gh release create "bank-v1.0.${{ github.run_number }}" RecehBank.apk --latest=false --title "Receh Bank 1.0.${{ github.run_number }}" --notes "Dibuat oleh Lucyyitou_ - Copyright 2027"
+        env:
+          GH_TOKEN: ${{ github.token }}
